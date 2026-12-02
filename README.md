@@ -4,7 +4,7 @@ An R Shiny dashboard comparing the tone of FOMC post-meeting statements with sub
 
 [Existing deployed dashboard](https://peppermint.shinyapps.io/Final_Project_deploy/)
 
-This repository packages the deployment version, not the exploratory drafts. The committed snapshot contains **85 statements, 2015-01-28 through 2025-06-18**, including the March 2020 emergency announcements. It is a fixed research sample, not a live feed.
+This repository packages the deployment version. The committed snapshot contains **85 statements, 2015-01-28 through 2025-06-18**, including the March 2020 emergency announcements. It is a fixed research sample, not a live feed.
 
 ## Run the dashboard
 
