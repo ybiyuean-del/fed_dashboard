@@ -15,71 +15,14 @@ cat("=== \u8bfb\u53d6\u6570\u636e ===\n")
 scores <- read_csv("data/fomc_scores.csv", show_col_types = FALSE) %>%
   mutate(date = as.Date(date))
 
-macro <- read_csv("data/macro_monthly.csv", show_col_types = FALSE) %>%
-  mutate(date = as.Date(date))
+macro <- read_csv("data/macro_at_meetings.csv", show_col_types = FALSE)
+fomc_rates <- read_csv("data/fomc_rates.csv", show_col_types = FALSE)
+stopifnot(nrow(scores) == nrow(macro), nrow(scores) == nrow(fomc_rates),
+          !anyDuplicated(macro$date), !anyDuplicated(fomc_rates$date),
+          setequal(scores$date, macro$date), setequal(scores$date, fomc_rates$date))
+scores_final <- scores %>% left_join(macro, by = "date") %>%
+  left_join(fomc_rates, by = "date")
 
-fomc_rates <- read_csv("data/fomc_rates.csv", show_col_types = FALSE) %>%
-  mutate(date = as.Date(date))
-
-cat(paste("FOMC\u5206\u6570\u8bb0\u5f55:", nrow(scores), "\n"))
-cat(paste("\u5b8f\u89c2\u6708\u5ea6\u8bb0\u5f55:", nrow(macro), "\n"))
-cat(paste("\u5229\u7387\u8bb0\u5f55:", nrow(fomc_rates), "\n\n"))
-
-# -----------------------------------------------------------------------------
-# -----------------------------------------------------------------------------
-find_nearest_macro <- function(event_date, macro_df) {
-  macro_df %>%
-    filter(date <= event_date) %>%   # \u53ea\u7528event\u4e4b\u524d\u7684\u6570\u636e (\u4e0d\u7528\u672a\u6765\u4fe1\u606f)
-    arrange(desc(date)) %>%
-    slice(1)
-}
-
-# -----------------------------------------------------------------------------
-# -----------------------------------------------------------------------------
-cat("=== \u5bf9\u9f50\u5b8f\u89c2\u6570\u636e ===\n")
-
-macro_cols <- c("CPIAUCSL", "CPILFESL", "PCEPILFE", "UNRATE", 
-                "FEDFUNDS", "CPI_yoy", "CoreCPI_yoy", "CorePCE_yoy")
-
-macro_for_join <- macro %>%
-  select(date, any_of(macro_cols))
-
-scores_with_macro <- scores %>%
-  mutate(
-    macro_date = map(date, function(d) {
-      macro_for_join %>%
-        filter(date <= d) %>%
-        arrange(desc(date)) %>%
-        slice(1) %>%
-        select(-date)    # \u4e0d\u8981macro\u7684\u65e5\u671f\u5217, \u907f\u514d\u91cd\u540d
-    })
-  ) %>%
-  unnest_wider(macro_date)
-
-# -----------------------------------------------------------------------------
-# -----------------------------------------------------------------------------
-cat("=== \u5bf9\u9f50\u5229\u7387\u51b3\u5b9a ===\n")
-
-rate_cols <- c("date", "FEDFUNDS", "rate_change_bp", "policy_action")
-
-scores_final <- scores_with_macro %>%
-  left_join(
-    fomc_rates %>% select(any_of(rate_cols)) %>%
-      rename(
-        rate_actual    = FEDFUNDS,
-        rate_change    = rate_change_bp,
-        policy_action  = policy_action
-      ),
-    by = "date"
-  )
-
-if ("rate_actual" %in% colnames(scores_final) && "FEDFUNDS" %in% colnames(scores_final)) {
-  scores_final <- scores_final %>%
-    mutate(rate_actual = coalesce(rate_actual, FEDFUNDS))
-}
-
-# -----------------------------------------------------------------------------
-# -----------------------------------------------------------------------------
 cat("=== \u6784\u9020\u5206\u6790\u53d8\u91cf ===\n")
 
 scores_final <- scores_final %>%
@@ -98,6 +41,7 @@ scores_final <- scores_final %>%
       TRUE                     ~ NA_character_
     ),
     
+    next_meeting_date = lead(date),
     next_policy_action = lead(policy_action),
     next_rate_change   = lead(rate_change),
     
@@ -116,10 +60,10 @@ scores_final <- scores_final %>%
 # -----------------------------------------------------------------------------
 event_labels <- tribble(
   ~date,            ~event_note,
-  "2021-11-03",     "Fed says inflation 'transitory'; markets expect hold",
-  "2021-12-15",     "Fed pivots: announces faster taper; inflation at 7%",
+  "2021-11-03",     "Statement retains 'transitory' inflation language",
+  "2021-12-15",     "Faster taper announced",
   "2022-03-16",     "First hike (+25bp) after 2yr at zero",
-  "2022-06-15",     "Surprise +75bp hike (largest since 1994)",
+  "2022-06-15",     "Target range raised by 75 bp",
   "2023-03-22",     "SVB collapse mid-hiking cycle",
   "2024-09-18",     "First cut since 2020 (-50bp)",
   "2020-03-15",     "Emergency cut to zero (COVID)",

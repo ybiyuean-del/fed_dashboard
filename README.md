@@ -2,9 +2,9 @@
 
 An R Shiny dashboard comparing the tone of FOMC post-meeting statements with subsequent interest-rate actions, macroeconomic conditions and Treasury yield reactions.
 
-[Existing deployed dashboard](https://peppermint.shinyapps.io/Final_Project_deploy/)
+[Original hosted demo](https://peppermint.shinyapps.io/Final_Project_deploy/) — the hosted instance is separate from this repository; the corrected snapshot and scripts are here.
 
-This repository packages the deployment version. The committed snapshot contains **85 statements, 2015-01-28 through 2025-06-18**, including the March 2020 emergency announcements. It is a fixed research sample, not a live feed.
+This repository packages the deployment version. The corrected snapshot contains **85 statements, 2015-01-28 through 2025-06-18**, including the March 2020 emergency announcements. It is a fixed research sample, not a live feed.
 
 ## Run the dashboard
 
@@ -62,14 +62,16 @@ The refresh requires internet access to federalreserve.gov, FRED/ALFRED and Hugg
 | `run_pipeline.R` | Validate snapshot, or rebuild with saved scores (`--from-scores`) or statement text (`--refresh`). Stops on a failed step. |
 | `preprocessing/01_fetch_fomc.R` | Fetch the 85 fixed statement URLs; write `data/fomc_statements.csv`; reject incomplete downloads. |
 | `preprocessing/02_classify_statements.py` | Split statements into sentences, run FOMC-RoBERTa; write `fomc_scores.csv` and sentence-level `fomc_sentence_detail.csv`. |
-| `preprocessing/03_fetch_macro.R` | Fetch monthly, daily and quarterly FRED series; write `macro_monthly.csv`, `macro_daily.csv`, `gdp_quarterly.csv`, `fomc_rates.csv`. Includes 2014 observations for initial YoY calculations. |
-| `preprocessing/04_merge_data.R` | Join scores, macro observations and rate proxies; derive next-meeting actions and historical annotations; create `merged_data.csv`. |
+| `preprocessing/03_fetch_macro.R` | Fetch latest monthly outcomes, ALFRED vintage intervals and daily target ranges; write `macro_monthly.csv`, `macro_vintages.csv`, `macro_at_meetings.csv`, `target_daily.csv`, `fomc_rates.csv`. |
+| `preprocessing/04_merge_data.R` | Join saved scores, point-in-time macro observations and official daily target ranges; derive next-meeting actions and historical annotations; create `merged_data.csv`. |
 | `preprocessing/05_fetch_market.R` | Add 2Y/10Y Treasury yield changes and pre/post trading-day windows. |
 | `preprocessing/06_compute_forward_macro.R` | Add 3/6/12-month CPI, PCE and unemployment changes; unavailable future months stay missing. |
 | `preprocessing/07_fetch_dotplot.R` | Add quarterly FRED/ALFRED projection fields where available. Missing projections are allowed; these are supplementary fields. |
 | `preprocessing/08_classify_market_alignment.R` | Add signal/action alignment and descriptive market-role labels. |
+| `preprocessing/time_alignment.R` | Shared vintage selection, target-decision mapping and trading-observation window rules; no network calls. |
 | `preprocessing/project_setup.R` | Shared repository-root and FRED-key checks; not a numbered processing step. |
 | `tests/validate_data.R` | Check schema, coverage, unique ordered dates, score arithmetic and next-meeting alignment. |
+| `tests/test_time_alignment.R` | Regression cases for unpublished/revised macro data, March 2020 emergency cuts and weekend announcements; run by the data validator. |
 | `tests/smoke_app.R` | Construct the app and exercise dashboard outputs with representative inputs. |
 | `run_app.R` | Launch Shiny with the local package library. |
 | `app.R` | Dashboard layout, filters, plots, tables and reactive calculations. |
@@ -86,15 +88,17 @@ The runner files have descriptive names because they are entry points. Numbered 
 ## Method and interpretation
 
 - Sentence labels follow the original classifier: 0 dovish, 1 hawkish, 2 neutral. Statement score = `(hawkish sentences - dovish sentences) / all sentences`; thresholds above +0.10 and below -0.10 define hawkish and dovish signals.
-- **Policy actions are proxies:** the original project differences monthly average `FEDFUNDS` values at successive statement months, using +/-10 basis points to label hike/cut. These are not official meeting-by-meeting target-rate decisions. Two announcements in the same month share a monthly rate; the first meeting has no preceding observation. `next_policy_action` is the following row's proxy, and is missing for the final statement.
-- Monthly macro series are aligned by observation month, not publication date. Revised FRED data can contain information unavailable at the meeting; this is descriptive analysis, not a real-time forecasting backtest.
-- Treasury changes are in percentage points; +/-0.05 percentage points (5 bp) defines market direction. Statement-day change is the selected trading day's close minus the previous close. Pre-5 is day -1 minus day -6; post-h is day +h minus the selected day's close. Non-trading-day announcements map to the next available trading day. These windows can reflect other news and do not establish causation.
-- Labels such as “Market absorbed signal” are rule-based descriptions, not estimates of causal mediation.
-- The committed CSV preserves the original deployed results, including missing early YoY fields. Refresh repairs initial YoY history, missing first-action handling, future-month lookup and projection vintage selection; refreshed values can differ. The classifier is pinned to model revision `1c0e40cc6f364fe60f92482ffa496f65647f4a34`. External data revisions and R dependency updates also prevent byte-for-byte reproduction of the historical snapshot.
+- **Policy decisions:** actions and basis-point changes come from the daily effective target-range bounds `DFEDTARL` / `DFEDTARU`, not monthly `FEDFUNDS`. For each statement, compare the range on the preceding calendar day with the range on the following calendar day. A change is attributed only if its observed effective date is the statement date or following day; the build rejects unassigned or ambiguous target changes. Retain `policy_before_date`, `policy_after_date`, `policy_effective_date`, and both pre/post bounds. Holds have no new effective-change date. `rate_actual` is the **post-decision target midpoint**, not the effective funds rate.
+- **Next action:** `next_meeting_date`, `next_policy_action` and `next_rate_change` refer to the next statement in this fixed sample, including emergency meetings. They are missing at the final statement. Alignment is descriptive, not a forecast-accuracy or causal estimate.
+- **Information available at the meeting:** CPI, core CPI, core PCE and unemployment use ALFRED values valid as of the **prior calendar day**. This conservative cutoff deliberately excludes same-day releases because the API provides dates rather than intraday timestamps. Latest observation months may differ by series. Store each series' `_observation_date`, `_known_from` (start of that value's validity interval) and `_vintage_date`, plus `macro_information_cutoff`. YoY rates use the latest observation and its exact year-earlier observation from the same historical vintage, avoiding later revisions and future releases. `_known_from` is not necessarily the original release date.
+- **Daily Treasury windows:** each maturity uses its own non-missing daily observations. `dgs2_chg` / `dgs10_chg` measure the previous observation to the first observation on/after the statement. This **announcement window includes pre-announcement movement** and is not an intraday surprise measure. Non-trading-day statements map to the next available observation. Pre-5 is index -1 minus -6; post-h is index +h minus index 0 and excludes the initial announcement window. Actual endpoints are saved in `_previous_date`, `_measurement_date`, `_pre5_start_date`, `_pre5_end_date` and `_post{h}_date`, and displayed in market tooltips. Changes are percentage points; +/-0.05 pp equals 5 bp.
+- **Forward macro outcomes:** 3/6/12-month changes are ex-post differences between exact observation months using the latest revised monthly data. They use separate `CoreCPI_forward_base`, `CorePCE_forward_base` and `UNRATE_forward_base` fields, not the older information available at the meeting. An unavailable future month remains missing. These outcomes cannot be used as meeting-time inputs.
+- Yield-pattern labels describe direction combinations only; they do not establish that markets absorbed, ignored or anticipated a signal.
+- `data/fomc_scores.csv` and all text classification results remain the original saved outputs. Economic alignment corrections change action labels and downstream statistics, not the hawk/dove scores. The classifier source remains pinned to revision `1c0e40cc6f364fe60f92482ffa496f65647f4a34` for optional text rebuilding.
 - Dot-plot retrieval tolerates unavailable observations and leaves them missing. A March emergency meeting is not necessarily a projection release. Do not interpret a missing dot as a zero or a hold decision.
 
 ## Sources and licensing
 
-Statements: [Federal Reserve FOMC calendars](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm). Macroeconomic and market series: [FRED](https://fred.stlouisfed.org/) and [ALFRED](https://alfred.stlouisfed.org/). Classifier: [gtfintechlab/FOMC-RoBERTa](https://huggingface.co/gtfintechlab/FOMC-RoBERTa), associated with [From Words to Hawkishness](https://github.com/gtfintechlab/fomc-hawkish-dovish).
+Statements: [Federal Reserve FOMC calendars](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm). Daily target bounds: [DFEDTARL](https://fred.stlouisfed.org/series/DFEDTARL) / [DFEDTARU](https://fred.stlouisfed.org/series/DFEDTARU). Historical macro availability: [ALFRED real-time periods](https://fred.stlouisfed.org/docs/api/fred/realtime_period.html). Macroeconomic and market series: [FRED](https://fred.stlouisfed.org/) and [ALFRED](https://alfred.stlouisfed.org/). Classifier: [gtfintechlab/FOMC-RoBERTa](https://huggingface.co/gtfintechlab/FOMC-RoBERTa), associated with [From Words to Hawkishness](https://github.com/gtfintechlab/fomc-hawkish-dovish).
 
 Project code is MIT licensed. External data and pretrained model weights remain subject to their providers' terms; the project license does not relicense them. Model weights, API keys, rsconnect account metadata and draft projects are not included.

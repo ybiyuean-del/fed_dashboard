@@ -43,13 +43,13 @@ classify_market_role <- function(alignment, signal_dir, action_dir, market_dir) 
   case_when(
     is.na(alignment) | is.na(signal_dir) | is.na(action_dir) | is.na(market_dir) ~ NA_character_,
     alignment == "Aligned" ~ "Action aligned",
-    signal_dir == 0 ~ "No clear text signal",
-    alignment == "Partial" & action_dir == 0 & market_dir == signal_dir ~ "Market absorbed signal",
-    alignment == "Partial" & action_dir == 0 & market_dir == 0 ~ "Market ignored signal",
-    market_dir == -signal_dir & market_dir != 0 ~ "Market contradicted signal",
-    alignment == "Diverged" & market_dir == action_dir & action_dir != 0 ~ "Market anticipated action",
-    market_dir == signal_dir ~ "Market moved with signal",
-    TRUE ~ "No clear market explanation"
+    signal_dir == 0 ~ "Neutral text signal",
+    alignment == "Partial" & action_dir == 0 & market_dir == signal_dir ~ "Yield with text; next action hold",
+    alignment == "Partial" & action_dir == 0 & market_dir == 0 ~ "Yield within 5 bp; next action hold",
+    market_dir == -signal_dir & market_dir != 0 ~ "Yield opposite to text",
+    alignment == "Diverged" & market_dir == action_dir & action_dir != 0 ~ "Yield with next action",
+    market_dir == signal_dir ~ "Yield with text",
+    TRUE ~ "Other direction pattern"
   )
 }
 

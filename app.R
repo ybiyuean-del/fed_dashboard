@@ -24,6 +24,7 @@ if (!file.exists(data_path)) {
 df_raw <- read_csv(data_path, show_col_types = FALSE)
 
 optional_numeric <- c(
+  "CoreCPI_forward_base", "CorePCE_forward_base", "UNRATE_forward_base",
   "CoreCPI_fwd3", "CoreCPI_fwd6", "CoreCPI_fwd12",
   "CorePCE_fwd3", "CorePCE_fwd6", "CorePCE_fwd12",
   "UNRATE_fwd3", "UNRATE_fwd6", "UNRATE_fwd12",
@@ -106,27 +107,27 @@ df <- df_raw %>%
       market_direction_same_day == 0 ~ "Neutral",
       TRUE ~ NA_character_
     ),
-    CoreCPI_fwd_pct3 = if_else(!is.na(CPILFESL) & CPILFESL != 0, CoreCPI_fwd3 / CPILFESL * 100, NA_real_),
-    CoreCPI_fwd_pct6 = if_else(!is.na(CPILFESL) & CPILFESL != 0, CoreCPI_fwd6 / CPILFESL * 100, NA_real_),
-    CoreCPI_fwd_pct12 = if_else(!is.na(CPILFESL) & CPILFESL != 0, CoreCPI_fwd12 / CPILFESL * 100, NA_real_),
-    CorePCE_fwd_pct3 = if_else(!is.na(PCEPILFE) & PCEPILFE != 0, CorePCE_fwd3 / PCEPILFE * 100, NA_real_),
-    CorePCE_fwd_pct6 = if_else(!is.na(PCEPILFE) & PCEPILFE != 0, CorePCE_fwd6 / PCEPILFE * 100, NA_real_),
-    CorePCE_fwd_pct12 = if_else(!is.na(PCEPILFE) & PCEPILFE != 0, CorePCE_fwd12 / PCEPILFE * 100, NA_real_),
+    CoreCPI_fwd_pct3 = if_else(!is.na(CoreCPI_forward_base) & CoreCPI_forward_base != 0, CoreCPI_fwd3 / CoreCPI_forward_base * 100, NA_real_),
+    CoreCPI_fwd_pct6 = if_else(!is.na(CoreCPI_forward_base) & CoreCPI_forward_base != 0, CoreCPI_fwd6 / CoreCPI_forward_base * 100, NA_real_),
+    CoreCPI_fwd_pct12 = if_else(!is.na(CoreCPI_forward_base) & CoreCPI_forward_base != 0, CoreCPI_fwd12 / CoreCPI_forward_base * 100, NA_real_),
+    CorePCE_fwd_pct3 = if_else(!is.na(CorePCE_forward_base) & CorePCE_forward_base != 0, CorePCE_fwd3 / CorePCE_forward_base * 100, NA_real_),
+    CorePCE_fwd_pct6 = if_else(!is.na(CorePCE_forward_base) & CorePCE_forward_base != 0, CorePCE_fwd6 / CorePCE_forward_base * 100, NA_real_),
+    CorePCE_fwd_pct12 = if_else(!is.na(CorePCE_forward_base) & CorePCE_forward_base != 0, CorePCE_fwd12 / CorePCE_forward_base * 100, NA_real_),
     market_mediation_role = case_when(
       is.na(alignment) | is.na(signal_direction) |
         is.na(next_action_direction) | is.na(market_direction_same_day) ~ NA_character_,
       alignment == "Aligned" ~ "Action aligned",
-      signal_direction == 0 ~ "No clear text signal",
+      signal_direction == 0 ~ "Neutral text signal",
       alignment == "Partial" & next_action_direction == 0 &
-        market_direction_same_day == signal_direction ~ "Market absorbed signal",
+        market_direction_same_day == signal_direction ~ "Yield with text; next action hold",
       alignment == "Partial" & next_action_direction == 0 &
-        market_direction_same_day == 0 ~ "Market ignored signal",
+        market_direction_same_day == 0 ~ "Yield within 5 bp; next action hold",
       market_direction_same_day == -signal_direction &
-        market_direction_same_day != 0 ~ "Market contradicted signal",
+        market_direction_same_day != 0 ~ "Yield opposite to text",
       alignment == "Diverged" & market_direction_same_day == next_action_direction &
-        next_action_direction != 0 ~ "Market anticipated action",
-      market_direction_same_day == signal_direction ~ "Market moved with signal",
-      TRUE ~ "No clear market explanation"
+        next_action_direction != 0 ~ "Yield with next action",
+      market_direction_same_day == signal_direction ~ "Yield with text",
+      TRUE ~ "Other direction pattern"
     )
   )
 
@@ -149,15 +150,15 @@ MACRO_CHOICES <- c(
   "Core CPI, YoY percent" = "CoreCPI_yoy",
   "Core PCE, YoY percent" = "CorePCE_yoy",
   "Unemployment Rate, percent" = "UNRATE",
-  "Fed Funds Rate, percent" = "rate_actual"
+  "Post-decision target midpoint, percent" = "rate_actual"
 )
 
 MARKET_WINDOW_CHOICES <- c(
   "Pre 5 trading days" = "dgs2_pre5_chg",
-  "Statement day" = "dgs2_chg",
-  "Post 1 trading day" = "dgs2_post1_chg",
-  "Post 5 trading days" = "dgs2_post5_chg",
-  "Post 10 trading days" = "dgs2_post10_chg"
+  "Announcement-window daily change" = "dgs2_chg",
+  "After first observation: 1 trading day" = "dgs2_post1_chg",
+  "After first observation: 5 trading days" = "dgs2_post5_chg",
+  "After first observation: 10 trading days" = "dgs2_post10_chg"
 )
 
 REGIME_CHOICES <- c("All regimes", sort(unique(na.omit(df$monetary_regime))))
@@ -166,13 +167,11 @@ date_range <- range(df$date, na.rm = TRUE)
 
 DATA_SOURCE_NOTE <- paste(
   "Data sources: Federal Reserve FOMC post-meeting statements, FRED Economic Data,",
-  "2-year Treasury yield data, and FOMC-RoBERTa classification."
+  "ALFRED macro vintages through the prior calendar day, daily target ranges, and saved FOMC-RoBERTa classification."
 )
 
-fmt_month <- function(x) {
-  month_names <- c("Jan", "Feb", "Mar", "Apr", "May", "Jun",
-                   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-  paste(month_names[lubridate::month(x)], lubridate::year(x))
+fmt_date <- function(x) {
+  format(as.Date(x), "%Y-%m-%d")
 }
 
 signal_color <- function(sig) {
@@ -457,7 +456,7 @@ ui <- page_navbar(
         paste(
           "Each point is one FOMC statement. The vertical axis shows the net hawk/dove score.",
           "The dashed macro line uses the right axis, so this page helps compare Fed tone with inflation,",
-          "unemployment, or the policy rate over time."
+          "unemployment, or the policy rate over time. Macro values were available by the prior calendar day; the policy-rate overlay is the post-decision target midpoint."
         )
       ),
       card(
@@ -484,7 +483,7 @@ ui <- page_navbar(
     scroll_page(
       "date_range_34",
       sidebar_sections = list(
-        purpose = "Does the hawk/dove score at one meeting predict the direction of the next policy decision? If forward guidance is informative, hawkish signals should precede hikes and dovish signals should precede cuts.",
+        purpose = "Compare statement tone with the official target-range decision at the next sampled meeting, including emergency meetings. Counts describe association; they are not an out-of-sample prediction test.",
         how_read = tagList(
           "In the bar chart: read within each model-signal group. A strong forward-guidance pattern would show Hike counts concentrated under Hawkish, Cut counts under Dovish, and Hold counts under Neutral.",
           tags$br(), tags$br(),
@@ -494,9 +493,9 @@ ui <- page_navbar(
       info_card(
         "Communication and the Next Policy Action.",
         paste(
-          "This page tests whether current communication predicts the next FOMC action.",
-          "It connects text guidance to later decisions rather than only describing tone at the statement date.",
-          "If forward guidance is informative, signal categories should map into the direction of the next move."
+          "This page compares current communication with the next sampled FOMC target-range decision.",
+          "Next action is dated explicitly and includes emergency meetings. The final meeting has no observed next action in this sample.",
+          "Alignment rates describe this sample and do not establish forecast accuracy or causation."
         )
       ),
       card(
@@ -504,7 +503,7 @@ ui <- page_navbar(
         card_body(
           chart_note(
             measures = "Bar height = number of FOMC meetings with that signal-to-action pair. Three bars within each signal category correspond to the three possible next actions.",
-            interpret = "If communication predicts action: the Hike bar should dominate under Hawkish, Cut under Dovish, Hold under Neutral. Heavy Hold bars across all signal categories is a normal pattern - the Fed often signals without immediately acting."
+            interpret = "Compare counts within each signal category. The bars describe the following sampled decision, including holds; they are not a calibrated forecast or a causal test."
           ),
           plotlyOutput("plot_signal_action", height = "520px")
         )
@@ -545,13 +544,13 @@ ui <- page_navbar(
           " = ", tags$span(style="color:#E67E22;font-weight:600;", "Partial"), tags$br(),
           tags$span(style="color:#333;", "Opposite direction"),
           " = ", tags$span(style="color:#C0392B;font-weight:600;", "Diverged"), tags$br(), tags$br(),
-          tags$b("Market Role is separate:"), tags$br(),
-          "Uses same-day 2Y yield change to explain why a gap occurred. Does not affect the Category."
+          tags$b("Yield Pattern is separate:"), tags$br(),
+          "Compares the daily yield window with text and the next action. These direction patterns do not explain causes and do not affect the Category."
         ),
         how_read = tagList(
-          tags$b("Market ignored signal"), ": yields flat despite directional statement - market did not believe the signal.", tags$br(),
-          tags$b("Market contradicted signal"), ": yields moved against the text - market rejected the framing.", tags$br(),
-          tags$b("Market absorbed signal"), ": yields moved with text but Fed did not follow through.", tags$br(),
+          tags$b("Yield within 5 bp; next action hold"), ": the daily yield change is within +/-5 bp and the next decision is hold.", tags$br(),
+          tags$b("Yield opposite to text"), ": the daily yield change has the opposite direction to the text.", tags$br(),
+          tags$b("Yield with text; next action hold"), ": the daily yield change follows the text direction and the next decision is hold.", tags$br(),
           tags$b("Divergence Score"), ": positive = rhetoric and action oppose each other.", tags$br(), tags$br(),
           "Threshold: |yield change| > 0.05 pp = directional market reaction."
         )
@@ -560,13 +559,13 @@ ui <- page_navbar(
         "Communication-Action Divergence.",
         paste(
           "This table highlights meetings where the text signal and the next policy action do not cleanly line up.",
-          "The market role column asks whether same-day 2-year yield movements may help explain that gap.",
-          "This page is useful for the question: did the Fed change course because markets already reacted, or did communication fail to move markets?"
+          "The yield-pattern column describes the direction of daily 2-year yield changes alongside that gap.",
+          "Daily data cannot establish why the Fed acted or isolate a causal market response to the statement."
         ),
         COLORS$diverged
       ),
       card(
-        panel_header("Signal-to-Action Table - With Market Mediation", "table"),
+        panel_header("Signal-to-Action Table - With Daily Yield Patterns", "table"),
         card_body(DTOutput("table_divergence"), style = "min-height:520px;")
       ),
       card(
@@ -627,9 +626,9 @@ ui <- page_navbar(
             "Control guide"),
           tags$div(style="font-size:12px;color:#444;line-height:1.75;",
             tagList(
-              tags$b("Pre 5"), " = 5 days before: tests anticipation.", tags$br(),
-              tags$b("Statement day"), " = immediate surprise.", tags$br(),
-              tags$b("Post 1/5/10"), " = delayed digestion."
+              tags$b("Pre 5"), " = five trading-observation steps ending before the announcement.", tags$br(),
+              tags$b("Announcement window"), " = previous observation to first observation on/after the announcement; includes pre-announcement movement.", tags$br(),
+              tags$b("Post 1/5/10"), " = changes after the first on/after-announcement observation; excludes the announcement window."
             )
           )
         ),
@@ -640,9 +639,9 @@ ui <- page_navbar(
         info_card(
           "Treasury Yield Reaction Windows.",
           paste(
-            "Use the window selector to distinguish anticipation, immediate surprise, and delayed market digestion.",
+            "Use the window selector to compare pre-announcement, announcement-window, and later daily changes.",
             "Use the regime filter to compare market reactions within a consistent policy-cycle environment.",
-            "Pre windows capture movement before the statement; post windows capture adjustment after the statement.",
+            "Non-trading-day announcements map to the next available observation. Later windows start at that observation.",
             "In the timeline, color shows the model's Fed communication signal; the bar height and sign show the market yield move.",
             "Market moves may reflect the current policy action as well as forward-looking statement tone."
           )
@@ -659,7 +658,7 @@ ui <- page_navbar(
                 "Bar height = 2-year yield change in selected window")
             ),
             chart_note(
-              interpret = "Read the selected window first: pre-statement bars capture anticipation, statement-day bars capture the immediate surprise, and post-statement bars capture delayed digestion. A positive bar means 2-year yields rose; a negative bar means yields fell. Because markets price expectations in advance, a hawkish text signal can still appear with a falling yield if the statement was less hawkish than expected."
+              interpret = "Read the selected window first. The announcement window spans the previous observation to the first observation on/after the statement, including pre-announcement movement. Later windows exclude that initial change. Daily changes cannot isolate an announcement surprise. A positive bar means 2-year yields rose; a negative bar means yields fell. Other news, current policy decisions and prior expectations can also affect daily yields."
             ),
             plotlyOutput("plot_mkt_timeline", height = "560px")
           )
@@ -678,7 +677,7 @@ ui <- page_navbar(
               tags$span(style="font-size:12px;color:#555;font-weight:600;", "Columns = Market reaction (same scheme)")
             ),
             chart_note(
-              interpret = "Diagonal cells = model and market agree. Off-diagonal = disagreement. A high off-diagonal count suggests the market interpreted the statement differently from the text score."
+              interpret = "Diagonal cells = model and market agree. Off-diagonal = disagreement. Off-diagonal counts describe direction mismatches in the chosen daily window; they do not isolate market interpretation of the statement."
             ),
             tableOutput("table_agreement")
           )
@@ -726,7 +725,7 @@ server <- function(input, output, session) {
         marker = list(color = point_colors, size = 10, opacity = 0.9,
                       line = list(color = "white", width = 1)),
         text = ~paste0(
-          "<b>", fmt_month(date), "</b><br>",
+          "<b>", fmt_date(date), "</b><br>",
           "Signal: ", signal_category, "<br>",
           "Score: ", round(hawk_dove_score, 3)
         ),
@@ -810,16 +809,19 @@ server <- function(input, output, session) {
       arrange(desc(divergence_score)) %>%
       transmute(
         DateSort = format(date, "%Y-%m-%d"),
-        Date = fmt_month(date),
+        Date = fmt_date(date),
         Signal = as.character(signal_category),
         `H/D Score` = round(hawk_dove_score, 3),
         `Next Action` = as.character(next_policy_action),
-        `Rate Change (bp)` = round(next_rate_change, 0),
+        `Next Meeting` = format(next_meeting_date, "%Y-%m-%d"),
+        `Next Target Change (bp)` = round(next_rate_change, 0),
         Category = alignment,
         `Div. Score` = round(divergence_score, 3),
-        `2Y Same-Day` = round(dgs2_chg, 3),
-        Market = market_reaction_same_day,
-        `Market Role` = market_mediation_role,
+        `Yield Window Start` = as.character(dgs2_previous_date),
+        `Yield Window End` = as.character(dgs2_measurement_date),
+        `2Y Announcement Window` = round(dgs2_chg, 3),
+        `Yield Direction` = market_reaction_same_day,
+        `Yield Pattern` = market_mediation_role,
         Note = ifelse(is.na(event_note) | event_note == "NA", "-", event_note)
       )
 
@@ -840,16 +842,16 @@ server <- function(input, output, session) {
       formatStyle("Signal",
                   backgroundColor = styleEqual(c("Hawkish", "Neutral", "Dovish"),
                                                c("#FADBD8", "#F2F3F4", "#D6EAF8"))) %>%
-      formatStyle("Market",
+      formatStyle("Yield Direction",
                   backgroundColor = styleEqual(c("Hawkish", "Neutral", "Dovish"),
                                                c("#FADBD8", "#F2F3F4", "#D6EAF8"))) %>%
       formatStyle("Category",
                   color = styleEqual(c("Diverged", "Partial", "Aligned"),
                                      c(COLORS$diverged, COLORS$partial, COLORS$aligned)),
                   fontWeight = styleEqual(c("Diverged", "Aligned"), c("bold", "bold"))) %>%
-      formatStyle("Market Role",
+      formatStyle("Yield Pattern",
                   fontWeight = styleEqual(
-                    c("Market absorbed signal", "Market contradicted signal", "Market ignored signal"),
+                    c("Yield with text; next action hold", "Yield opposite to text", "Yield within 5 bp; next action hold"),
                     c("bold", "bold", "bold")
                   ))
   })
@@ -861,18 +863,18 @@ server <- function(input, output, session) {
     n_aligned <- sum(d$alignment == "Aligned", na.rm = TRUE)
     n_partial <- sum(d$alignment == "Partial", na.rm = TRUE)
     n_diverged <- sum(d$alignment == "Diverged", na.rm = TRUE)
-    n_absorbed <- sum(mismatch$market_mediation_role == "Market absorbed signal", na.rm = TRUE)
-    n_ignored <- sum(mismatch$market_mediation_role == "Market ignored signal", na.rm = TRUE)
-    n_contra <- sum(mismatch$market_mediation_role == "Market contradicted signal", na.rm = TRUE)
+    n_absorbed <- sum(mismatch$market_mediation_role == "Yield with text; next action hold", na.rm = TRUE)
+    n_ignored <- sum(mismatch$market_mediation_role == "Yield within 5 bp; next action hold", na.rm = TRUE)
+    n_contra <- sum(mismatch$market_mediation_role == "Yield opposite to text", na.rm = TRUE)
 
     layout_columns(
       col_widths = c(2, 2, 2, 2, 2, 2),
       stat_box_ui(n_total, COLORS$accent, "Total Statements"),
       stat_box_ui(n_aligned, COLORS$aligned, "Aligned"),
       stat_box_ui(paste0(n_partial, " / ", n_diverged), COLORS$partial, "Partial / Diverged"),
-      stat_box_ui(n_absorbed, COLORS$aligned, "Market Absorbed"),
-      stat_box_ui(n_ignored, COLORS$neutral, "Market Ignored"),
-      stat_box_ui(n_contra, COLORS$diverged, "Market Contradicted")
+      stat_box_ui(n_absorbed, COLORS$aligned, "Yield With Text / Hold"),
+      stat_box_ui(n_ignored, COLORS$neutral, "Small Yield Move / Hold"),
+      stat_box_ui(n_contra, COLORS$diverged, "Yield Opposite Text")
     )
   })
 
@@ -899,7 +901,9 @@ server <- function(input, output, session) {
       arrange(date) %>%
       mutate(
         selected_y = .data[[window_col]],
-        selected_market_reaction = classify_market_window(selected_y)
+        selected_market_reaction = classify_market_window(selected_y),
+        window_start = if (window_col == "dgs2_chg") dgs2_previous_date else if (window_col == "dgs2_pre5_chg") dgs2_pre5_start_date else dgs2_measurement_date,
+        window_end = if (window_col == "dgs2_chg") dgs2_measurement_date else if (window_col == "dgs2_pre5_chg") dgs2_pre5_end_date else .data[[sub("_chg$", "_date", window_col)]]
       )
     validate(need(nrow(d) > 0, "No observations are available for this date, regime, and window selection."))
     bar_colors <- signal_color(as.character(d$signal_category))
@@ -910,11 +914,12 @@ server <- function(input, output, session) {
       type = "bar",
       marker = list(color = bar_colors, line = list(color = "white", width = 0.5)),
       text = ~paste0(
-        "<b>", fmt_month(date), "</b><br>",
+        "<b>", fmt_date(date), "</b><br>",
         window_label, ": ", round(selected_y, 3), " pp<br>",
+        "Window: ", window_start, " to ", window_end, "<br>",
         "Model signal: ", signal_category, "<br>",
         "Market reaction: ", selected_market_reaction, "<br>",
-        "Current action: ", policy_action, "<br>",
+        "Current target decision: ", policy_action, "<br>",
         "Rate change: ", round(rate_change, 0), " bp"
       ),
       hoverinfo = "text"
