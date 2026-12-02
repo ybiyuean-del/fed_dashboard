@@ -1,0 +1,10 @@
+.Renviron
+.Rhistory
+.RData
+.Rproj.user/
+.r-library/
+.venv/
+__pycache__/
+rsconnect/
+data/*.csv
+!data/merged_data.csv
