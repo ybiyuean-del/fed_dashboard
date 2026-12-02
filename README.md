@@ -2,7 +2,7 @@
 
 An R Shiny dashboard comparing the tone of FOMC post-meeting statements with subsequent interest-rate actions, macroeconomic conditions and Treasury yield reactions.
 
-[Original hosted demo](https://peppermint.shinyapps.io/Final_Project_deploy/) — the hosted instance is separate from this repository; the corrected snapshot and scripts are here.
+[Live dashboard](https://peppermint.shinyapps.io/Final_Project_deploy/) — updated with the corrected meeting decisions, historical macro alignment and daily-yield window descriptions; the original URL is unchanged.
 
 This repository packages the deployment version. The corrected snapshot contains **85 statements, 2015-01-28 through 2025-06-18**, including the March 2020 emergency announcements. It is a fixed research sample, not a live feed.
 

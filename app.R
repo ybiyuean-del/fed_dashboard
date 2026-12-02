@@ -291,7 +291,7 @@ scroll_page <- function(id, extra = NULL, sidebar_sections = list(), ...) {
       id, "Time Period",
       start = date_range[1], end = date_range[2],
       min = date_range[1], max = date_range[2],
-      format = "M yyyy", language = "en"
+      format = "yyyy-mm-dd", language = "en"
     ),
     extra
   )
@@ -356,7 +356,7 @@ sidebar_base <- function(id, extra = NULL) {
       id, "Time Period",
       start = date_range[1], end = date_range[2],
       min = date_range[1], max = date_range[2],
-      format = "M yyyy", language = "en"
+      format = "yyyy-mm-dd", language = "en"
     ),
     extra,
     hr(style = "border-color:#BCC6D4;margin:14px 0 10px 0;"),
@@ -485,7 +485,7 @@ ui <- page_navbar(
       sidebar_sections = list(
         purpose = "Compare statement tone with the official target-range decision at the next sampled meeting, including emergency meetings. Counts describe association; they are not an out-of-sample prediction test.",
         how_read = tagList(
-          "In the bar chart: read within each model-signal group. A strong forward-guidance pattern would show Hike counts concentrated under Hawkish, Cut counts under Dovish, and Hold counts under Neutral.",
+          "Read counts within each model-signal group. Aligned pairs are Hawkish/Hike, Dovish/Cut and Neutral/Hold. The percentages use only meetings with an observed next decision; they describe this sample rather than validated predictive accuracy.",
           tags$br(), tags$br(),
           "The alignment-rate boxes summarize the same idea as percentages, so use them as the quick takeaway and the bar chart as the detail."
         )
@@ -531,7 +531,7 @@ ui <- page_navbar(
       "date_range_34b",
       sidebar_sections = list(
         purpose = tagList(
-          "All meetings ranked by divergence between text signal and next policy action.",
+          "Meetings with an observed next decision, initially ranked by the directional divergence score. Holds and neutral text have a score of zero even when classified as Partial.",
           tags$br(), tags$br(),
           tags$b("Category is based only on text + action:"), tags$br(),
           tags$span(style="color:#C0392B;font-weight:600;", "* Hawkish -> Hike"),
@@ -540,7 +540,7 @@ ui <- page_navbar(
           " = ", tags$span(style="color:#1E8449;font-weight:600;", "Aligned"), tags$br(),
           tags$span(style="color:#888;font-weight:600;", "* Neutral -> Hold"),
           " = ", tags$span(style="color:#1E8449;font-weight:600;", "Aligned"), tags$br(),
-          tags$span(style="color:#333;", "Strong signal -> Hold"),
+          tags$span(style="color:#333;", "Directional signal -> Hold, or Neutral -> Hike/Cut"),
           " = ", tags$span(style="color:#E67E22;font-weight:600;", "Partial"), tags$br(),
           tags$span(style="color:#333;", "Opposite direction"),
           " = ", tags$span(style="color:#C0392B;font-weight:600;", "Diverged"), tags$br(), tags$br(),
@@ -594,7 +594,7 @@ ui <- page_navbar(
           "date_range_5b", "Time Period",
           start = date_range[1], end = date_range[2],
           min = date_range[1], max = date_range[2],
-          format = "M yyyy", language = "en"
+          format = "yyyy-mm-dd", language = "en"
         ),
         selectInput("market_window", "Reaction Window",
                     choices = MARKET_WINDOW_CHOICES, selected = "dgs2_chg"),
@@ -829,6 +829,7 @@ server <- function(input, output, session) {
       d,
       options = list(
         pageLength = 15,
+        order = list(list(match("Div. Score", names(d)) - 1L, "desc")),
         scrollX = TRUE,
         dom = "ltp",
         columnDefs = list(
