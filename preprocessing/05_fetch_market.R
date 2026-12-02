@@ -18,6 +18,6 @@ df <- df %>% select(-matches("^dgs(2|10)_"), -any_of(c("term_spread_chg", "mkt_r
   left_join(dgs2, by = "date") %>% left_join(dgs10, by = "date") %>%
   mutate(term_spread_chg = if_else(dgs2_measurement_date == dgs10_measurement_date &
     dgs2_previous_date == dgs10_previous_date, dgs10_chg - dgs2_chg, NA_real_),
-    mkt_reaction = case_when(is.na(dgs2_chg) ~ NA_character_,
-      dgs2_chg > 0.05 ~ "Hawkish", dgs2_chg < -0.05 ~ "Dovish", TRUE ~ "Neutral"))
+    mkt_reaction = label_direction(direction_from_yield(dgs2_chg)))
+
 write_csv(df, "data/merged_data.csv")

@@ -69,3 +69,37 @@ market_windows <- function(series, meeting_dates, prefix) {
     row
   }))
 }
+
+# Shared yield-direction rules. Units are percentage points, not basis points.
+# 1e-10 pp = 1e-8 bp: numerical noise at +/-5 bp remains neutral.
+direction_from_yield <- function(x, threshold = 0.05, tolerance = 1e-10) {
+  stopifnot(length(threshold) == 1L, is.finite(threshold), threshold >= 0,
+            length(tolerance) == 1L, is.finite(tolerance), tolerance >= 0)
+  dplyr::case_when(
+    is.na(x) ~ NA_real_,
+    x > threshold + tolerance ~ 1,
+    x < -threshold - tolerance ~ -1,
+    TRUE ~ 0
+  )
+}
+
+label_direction <- function(x) {
+  dplyr::case_when(x == 1 ~ "Hawkish", x == -1 ~ "Dovish",
+                  x == 0 ~ "Neutral", TRUE ~ NA_character_)
+}
+
+classify_market_role <- function(alignment, signal_dir, action_dir, market_dir) {
+  dplyr::case_when(
+    is.na(alignment) | is.na(signal_dir) | is.na(action_dir) | is.na(market_dir) ~ NA_character_,
+    alignment == "Aligned" ~ "Action aligned",
+    signal_dir == 0 ~ "Neutral text signal",
+    alignment == "Partial" & action_dir == 0 & market_dir == signal_dir ~ "Yield with text; next action hold",
+    alignment == "Partial" & action_dir == 0 & market_dir == 0 ~ "Yield within 5 bp; next action hold",
+    alignment == "Diverged" & market_dir == -signal_dir & market_dir != 0 &
+      market_dir == action_dir & action_dir != 0 ~ "Yield opposite to text; with next action",
+    market_dir == -signal_dir & market_dir != 0 ~ "Yield opposite to text",
+    alignment == "Diverged" & market_dir == action_dir & action_dir != 0 ~ "Yield with next action",
+    market_dir == signal_dir ~ "Yield with text",
+    TRUE ~ "Other direction pattern"
+  )
+}

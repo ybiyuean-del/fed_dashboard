@@ -49,3 +49,5 @@ stopifnot(d$CPILFESL_observation_date[d$date == "2022-03-16"] == "2022-02-01",
           d$next_policy_action[d$date == "2020-03-03"] == "cut")
 source("tests/test_time_alignment.R")
 message("Economic alignment checks passed.")
+
+source("tests/test_market_rules.R")

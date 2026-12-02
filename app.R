@@ -8,6 +8,7 @@ library(plotly)
 library(tidyverse)
 library(lubridate)
 library(DT)
+source("preprocessing/time_alignment.R", encoding = "UTF-8")
 
 # =============================================================================
 # Data
@@ -95,41 +96,18 @@ df <- df_raw %>%
       TRUE ~ NA_real_
     ),
     next_action_direction = action_direction,
-    market_direction_same_day = case_when(
-      is.na(dgs2_chg) ~ NA_real_,
-      dgs2_chg > 0.05 ~ 1,
-      dgs2_chg < -0.05 ~ -1,
-      TRUE ~ 0
-    ),
-    market_reaction_same_day = case_when(
-      market_direction_same_day == 1 ~ "Hawkish",
-      market_direction_same_day == -1 ~ "Dovish",
-      market_direction_same_day == 0 ~ "Neutral",
-      TRUE ~ NA_character_
-    ),
+    market_direction_same_day = direction_from_yield(dgs2_chg),
+    market_reaction_same_day = label_direction(market_direction_same_day),
     CoreCPI_fwd_pct3 = if_else(!is.na(CoreCPI_forward_base) & CoreCPI_forward_base != 0, CoreCPI_fwd3 / CoreCPI_forward_base * 100, NA_real_),
     CoreCPI_fwd_pct6 = if_else(!is.na(CoreCPI_forward_base) & CoreCPI_forward_base != 0, CoreCPI_fwd6 / CoreCPI_forward_base * 100, NA_real_),
     CoreCPI_fwd_pct12 = if_else(!is.na(CoreCPI_forward_base) & CoreCPI_forward_base != 0, CoreCPI_fwd12 / CoreCPI_forward_base * 100, NA_real_),
     CorePCE_fwd_pct3 = if_else(!is.na(CorePCE_forward_base) & CorePCE_forward_base != 0, CorePCE_fwd3 / CorePCE_forward_base * 100, NA_real_),
     CorePCE_fwd_pct6 = if_else(!is.na(CorePCE_forward_base) & CorePCE_forward_base != 0, CorePCE_fwd6 / CorePCE_forward_base * 100, NA_real_),
     CorePCE_fwd_pct12 = if_else(!is.na(CorePCE_forward_base) & CorePCE_forward_base != 0, CorePCE_fwd12 / CorePCE_forward_base * 100, NA_real_),
-    market_mediation_role = case_when(
-      is.na(alignment) | is.na(signal_direction) |
-        is.na(next_action_direction) | is.na(market_direction_same_day) ~ NA_character_,
-      alignment == "Aligned" ~ "Action aligned",
-      signal_direction == 0 ~ "Neutral text signal",
-      alignment == "Partial" & next_action_direction == 0 &
-        market_direction_same_day == signal_direction ~ "Yield with text; next action hold",
-      alignment == "Partial" & next_action_direction == 0 &
-        market_direction_same_day == 0 ~ "Yield within 5 bp; next action hold",
-      market_direction_same_day == -signal_direction &
-        market_direction_same_day != 0 ~ "Yield opposite to text",
-      alignment == "Diverged" & market_direction_same_day == next_action_direction &
-        next_action_direction != 0 ~ "Yield with next action",
-      market_direction_same_day == signal_direction ~ "Yield with text",
-      TRUE ~ "Other direction pattern"
-    )
+    market_mediation_role = classify_market_role(
+      alignment, signal_direction, next_action_direction, market_direction_same_day)
   )
+
 
 COLORS <- list(
   hawkish = "#C0392B",
@@ -193,12 +171,7 @@ market_color <- function(rxn) {
 }
 
 classify_market_window <- function(x) {
-  case_when(
-    is.na(x) ~ NA_character_,
-    x > 0.05 ~ "Hawkish",
-    x < -0.05 ~ "Dovish",
-    TRUE ~ "Neutral"
-  )
+  label_direction(direction_from_yield(x))
 }
 
 panel_header <- function(text, icon_name = NULL) {
@@ -550,9 +523,10 @@ ui <- page_navbar(
         how_read = tagList(
           tags$b("Yield within 5 bp; next action hold"), ": the daily yield change is within +/-5 bp and the next decision is hold.", tags$br(),
           tags$b("Yield opposite to text"), ": the daily yield change has the opposite direction to the text.", tags$br(),
+          tags$b("Yield opposite to text; with next action"), ": both descriptions apply; the combined label preserves both relationships.", tags$br(),
           tags$b("Yield with text; next action hold"), ": the daily yield change follows the text direction and the next decision is hold.", tags$br(),
           tags$b("Divergence Score"), ": positive = rhetoric and action oppose each other.", tags$br(), tags$br(),
-          "Threshold: |yield change| > 0.05 pp = directional market reaction."
+          "Threshold: beyond +/-5 bp is directional; the endpoints are neutral, with a 1e-8 bp tolerance for floating-point noise."
         )
       ),
       info_card(
@@ -852,8 +826,8 @@ server <- function(input, output, session) {
                   fontWeight = styleEqual(c("Diverged", "Aligned"), c("bold", "bold"))) %>%
       formatStyle("Yield Pattern",
                   fontWeight = styleEqual(
-                    c("Yield with text; next action hold", "Yield opposite to text", "Yield within 5 bp; next action hold"),
-                    c("bold", "bold", "bold")
+                    c("Yield with text; next action hold", "Yield opposite to text", "Yield opposite to text; with next action", "Yield within 5 bp; next action hold"),
+                    "bold"
                   ))
   })
 
@@ -866,7 +840,7 @@ server <- function(input, output, session) {
     n_diverged <- sum(d$alignment == "Diverged", na.rm = TRUE)
     n_absorbed <- sum(mismatch$market_mediation_role == "Yield with text; next action hold", na.rm = TRUE)
     n_ignored <- sum(mismatch$market_mediation_role == "Yield within 5 bp; next action hold", na.rm = TRUE)
-    n_contra <- sum(mismatch$market_mediation_role == "Yield opposite to text", na.rm = TRUE)
+    n_contra <- sum(mismatch$market_mediation_role %in% c("Yield opposite to text", "Yield opposite to text; with next action"), na.rm = TRUE)
 
     layout_columns(
       col_widths = c(2, 2, 2, 2, 2, 2),

@@ -1,6 +1,7 @@
 library(tidyverse)
 
 source("preprocessing/project_setup.R")
+source("preprocessing/time_alignment.R")
 setup_final_project()
 
 direction_from_signal <- function(x) {
@@ -21,38 +22,6 @@ direction_from_action <- function(x) {
   )
 }
 
-direction_from_yield <- function(x, threshold = 0.05) {
-  case_when(
-    is.na(x) ~ NA_real_,
-    x > threshold ~ 1,
-    x < -threshold ~ -1,
-    TRUE ~ 0
-  )
-}
-
-label_direction <- function(x) {
-  case_when(
-    x == 1 ~ "Hawkish",
-    x == -1 ~ "Dovish",
-    x == 0 ~ "Neutral",
-    TRUE ~ NA_character_
-  )
-}
-
-classify_market_role <- function(alignment, signal_dir, action_dir, market_dir) {
-  case_when(
-    is.na(alignment) | is.na(signal_dir) | is.na(action_dir) | is.na(market_dir) ~ NA_character_,
-    alignment == "Aligned" ~ "Action aligned",
-    signal_dir == 0 ~ "Neutral text signal",
-    alignment == "Partial" & action_dir == 0 & market_dir == signal_dir ~ "Yield with text; next action hold",
-    alignment == "Partial" & action_dir == 0 & market_dir == 0 ~ "Yield within 5 bp; next action hold",
-    market_dir == -signal_dir & market_dir != 0 ~ "Yield opposite to text",
-    alignment == "Diverged" & market_dir == action_dir & action_dir != 0 ~ "Yield with next action",
-    market_dir == signal_dir ~ "Yield with text",
-    TRUE ~ "Other direction pattern"
-  )
-}
-
 df <- read_csv("data/merged_data.csv", show_col_types = FALSE) %>%
   mutate(
     alignment = case_when(
@@ -67,6 +36,7 @@ df <- read_csv("data/merged_data.csv", show_col_types = FALSE) %>%
     signal_direction = direction_from_signal(signal_category),
     next_action_direction = direction_from_action(next_policy_action),
     market_direction_same_day = direction_from_yield(dgs2_chg),
+    mkt_reaction = label_direction(market_direction_same_day),
     market_direction_pre5 = direction_from_yield(dgs2_pre5_chg),
     market_direction_post5 = direction_from_yield(dgs2_post5_chg),
     market_reaction_same_day = label_direction(market_direction_same_day),
