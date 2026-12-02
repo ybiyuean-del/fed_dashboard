@@ -18,9 +18,25 @@ Rscript run_app.R
 
 `setup.R` installs missing R packages into the ignored `.r-library/` directory. The default pipeline validates the included deployment snapshot; the dashboard requires no API key or Python. `app.R` remains the conventional Shiny deployment entry point. For direct `shiny::runApp()` calls, add `.r-library` to `.libPaths()` first if you used the local installer.
 
-## Rebuild from source
+## Rebuild using the saved classifications
 
-Use Python 3.11–3.13 with PyTorch support. Install the Python packages in your preferred virtual environment:
+`data/fomc_scores.csv` is the original saved classification table supplied with the local project (`Macro Econ/R/data/fomc_scores.csv`), not a new model run. It has 85 records and matches the classification columns of the deployment snapshot exactly. The file is CSV, which Excel can open; no separate `.xlsx` file is required. Its SHA-256 is `0129140634477e18efd86b77af65208c258a867c7c4cc190e9b8dcdc75c65743`.
+
+The original workflow downloads FOMC post-meeting statements from the Federal Reserve, splits them into sentences, classifies sentences with `gtfintechlab/FOMC-RoBERTa` (dovish, hawkish, neutral), and aggregates sentence counts into a statement-level score. The saved table contains dates, event type, speaker, sentence counts, hawkish/dovish shares and the aggregate score. `04_merge_data.R` combines these saved scores with FRED macro and rate data; steps 05–08 add market and supplementary measures to produce the dashboard dataset.
+
+To rebuild from these existing classifications, set `FRED_API_KEY` in `.Renviron` as described below, then run:
+
+```sh
+Rscript setup.R
+Rscript run_pipeline.R --from-scores
+Rscript run_app.R
+```
+
+This route uses the supplied classifications and fetches the economic data. It needs no Python, model download or Hugging Face login. The API key is personal configuration and is excluded from Git.
+
+## Rebuild from statement text
+
+Use Python 3.11–3.13 with PyTorch support. To rerun model classification, install the Python packages in your preferred virtual environment:
 
 ```sh
 python -m pip install -r requirements.txt
@@ -36,14 +52,14 @@ Rscript run_app.R
 
 The original model currently requires Hugging Face access approval and authentication. Request access on the model page, then run `hf auth login` in your Python environment before rebuilding; never commit a token. You can use `HF_HOME` to choose a private local cache directory.
 
-The refresh requires internet access to federalreserve.gov, FRED/ALFRED and Hugging Face. The first classification run downloads the model weights; CPU inference can take several minutes. A refresh overwrites `data/merged_data.csv`; keep a copy if you want to retain the original deployment snapshot. Intermediate CSV files are generated automatically and ignored by Git. No manual data file is required.
+The refresh requires internet access to federalreserve.gov, FRED/ALFRED and Hugging Face. The first classification run downloads approximately 1.4 GB of model weights; CPU inference can take several minutes. A refresh overwrites `data/merged_data.csv`; keep a copy if you want to retain the original deployment snapshot. Other intermediate CSV files are generated automatically and ignored by Git. The required saved classification input is included.
 
 ## Files and execution order
 
 | File | Purpose and output |
 | --- | --- |
 | `setup.R` | Install all R dependencies locally. |
-| `run_pipeline.R` | Validate snapshot, or run numbered preprocessing steps in sequence with `--refresh`. Stops on a failed step. |
+| `run_pipeline.R` | Validate snapshot, or rebuild with saved scores (`--from-scores`) or statement text (`--refresh`). Stops on a failed step. |
 | `preprocessing/01_fetch_fomc.R` | Fetch the 85 fixed statement URLs; write `data/fomc_statements.csv`; reject incomplete downloads. |
 | `preprocessing/02_classify_statements.py` | Split statements into sentences, run FOMC-RoBERTa; write `fomc_scores.csv` and sentence-level `fomc_sentence_detail.csv`. |
 | `preprocessing/03_fetch_macro.R` | Fetch monthly, daily and quarterly FRED series; write `macro_monthly.csv`, `macro_daily.csv`, `gdp_quarterly.csv`, `fomc_rates.csv`. Includes 2014 observations for initial YoY calculations. |
@@ -57,7 +73,8 @@ The refresh requires internet access to federalreserve.gov, FRED/ALFRED and Hugg
 | `tests/smoke_app.R` | Construct the app and exercise dashboard outputs with representative inputs. |
 | `run_app.R` | Launch Shiny with the local package library. |
 | `app.R` | Dashboard layout, filters, plots, tables and reactive calculations. |
-| `data/merged_data.csv` | Single committed processed deployment snapshot. |
+| `data/fomc_scores.csv` | Original saved statement-level classifications used as rebuild input. |
+| `data/merged_data.csv` | Processed deployment snapshot used by the dashboard. |
 | `requirements.txt` | Pinned Python dependencies for classification. |
 | `.Renviron.example` | Placeholder configuration; contains no credentials. |
 | `.gitignore` | Exclude credentials, environments, intermediate data and deployment account metadata. |

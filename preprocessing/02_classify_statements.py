@@ -35,6 +35,7 @@ OUTPUT_FILE = "data/fomc_scores.csv"
 DETAIL_FILE = "data/fomc_sentence_detail.csv"  # 可选: 每句话的分类结果
 
 LABELS = {0: "dovish", 1: "hawkish", 2: "neutral"}
+torch.set_num_threads(min(4, os.cpu_count() or 1))
 BATCH_SIZE = 16   # 根据你的内存调整, GPU可以调大
 MAX_LENGTH = 512  # RoBERTa最大token数
 
@@ -42,7 +43,7 @@ MAX_LENGTH = 512  # RoBERTa最大token数
 # 加载模型
 # =============================================================================
 print(f"Loading model: {MODEL_NAME}")
-print("(首次运行会下载模型文件, 约500MB, 请耐心等待)\n")
+print("(首次运行会下载模型文件, 约1.4GB, 请耐心等待)\n")
 
 tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME, revision=MODEL_REVISION)
 model = AutoModelForSequenceClassification.from_pretrained(MODEL_NAME, revision=MODEL_REVISION)

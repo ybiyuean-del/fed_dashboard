@@ -8,3 +8,4 @@ __pycache__/
 rsconnect/
 data/*.csv
 !data/merged_data.csv
+!data/fomc_scores.csv

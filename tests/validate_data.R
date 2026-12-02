@@ -10,3 +10,8 @@ stopifnot(all(required %in% names(d)), nrow(d) == 85L, !anyDuplicated(d$date),
           identical(head(d$next_policy_action, -1), tail(d$policy_action, -1)),
           is.na(tail(d$next_policy_action, 1)))
 message("Validated ", nrow(d), " meetings: ", min(d$date), " to ", max(d$date))
+
+scores <- read.csv("data/fomc_scores.csv", na.strings = c("", "NA"))
+stopifnot(nrow(scores) == nrow(d), !anyDuplicated(scores$date),
+          identical(scores$date, d$date),
+          isTRUE(all.equal(scores$hawk_dove_score, d$hawk_dove_score)))

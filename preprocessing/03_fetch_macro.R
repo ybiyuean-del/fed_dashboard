@@ -120,8 +120,8 @@ if (!is.null(gdp)) {
 # -----------------------------------------------------------------------------
 cat("\n=== \u93cb\u52eb\u7f13FOMC\u93c3\u30e6\u6e61\u7035\u7470\u7c32\u9352\u2543\u5dfc\u741b?===\n")
 
-if (file.exists("data/fomc_statements.csv")) {
-  fomc_dates_df <- read_csv("data/fomc_statements.csv", show_col_types = FALSE) %>%
+if (file.exists("data/fomc_scores.csv")) {
+  fomc_dates_df <- read_csv("data/fomc_scores.csv", show_col_types = FALSE) %>%
     select(date) %>%
     distinct() %>%
     arrange(date)
